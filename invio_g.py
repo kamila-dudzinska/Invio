@@ -2,6 +2,7 @@
 Created on Sat Jun 27 18:02:37 2026
 Extended on Wed Oct 21  13:59:20 2026
 Extended on Wed Oct 29  21:50:34 2026
+Extended on Sat Nov 28 18:45:12 2026
 
 @author: Kamila Dudzińska
 
@@ -21,6 +22,7 @@ Goal:   finds POs received in Ariba with invoices on hold, checks the net
 import os
 from datetime import datetime
 import pandas as pd
+import requests
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
 from reportlab.pdfgen import canvas
@@ -39,10 +41,10 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 FILE_PATH = os.path.join(BASE_DIR, "procurement_mock_dataset_inv.xlsx")
 PDF_FILE = os.path.join(BASE_DIR, "Statistics.pdf")
 ADMIN_EMAIL = "admin@test.com"
-TOLERANCE_PCT = 0.05    # 5% of the PO amount
-TOLERANCE_ABS = 20      # 20 in PO currency (simplification, no rates)
-DRY_RUN = True          # True = only MAX_PREVIEW email show, not sending
-MAX_PREVIEW = 1         # preview window number
+TOLERANCE_PCT = 0.05        # 5% of the PO amount
+TOLERANCE_ABS = 200.0      # up to 200.0 EUR difference
+DRY_RUN = True              # True = only MAX_PREVIEW email show, not sending
+MAX_PREVIEW = 1             # preview window number
 
 def divide_z(a: float, b: float) -> float:
     """Safe division - returns 0 instead of an error when b is 0."""
@@ -50,11 +52,17 @@ def divide_z(a: float, b: float) -> float:
 
 
 # LOAD DATA II
-df_ariba = pd.read_excel(FILE_PATH, sheet_name="Ariba")
-df_invoices = pd.read_excel(FILE_PATH, sheet_name="Invoices")
+df_ariba = pd.read_excel(FILE_PATH, 
+                         sheet_name="Ariba")
+df_invoices = pd.read_excel(FILE_PATH, 
+                            sheet_name="Invoices")
 
 # MERGE III
-df = pd.merge(df_ariba, df_invoices, on="PO Number", how="inner", suffixes=("", "_inv"))
+df = pd.merge(df_ariba, 
+              df_invoices, 
+              on="PO Number", 
+              how="inner", 
+              suffixes=("", "_inv"))
 df.columns = df.columns.str.strip()
 
 # DATA CLEANING IV
@@ -65,49 +73,106 @@ df['Invoice Status'] = df['Invoice Status'].astype(str)
 df['Invoice Amount'] = df['Invoice Amount'].astype(float)
 df['Amount'] = df['Amount'].astype(float)
 
-# PRICE MISMATCH CHECK V (record compared)
-df['Difference'] = (df['Invoice Amount'] - df['Amount']).round(2)
-df['Difference %'] = (df['Difference'].abs() / df['Amount']).round(2)
+# API -currency rates - API FRANKFURTER
+def get_fx_to_eur(dataload):
+    """ Take the actual currency rates from API Frankfurter.
+        In case of API or internet problems, the fixed rates will be used."""
+
+    try: 
+        r = requests.get("https://api.frankfurter.dev/v1/latest",
+                         params={"base": "EUR", "symbols": "PLN,CHF,GBP"},
+        timeout = 10)
+        r.raise_for_status()
+        data = r.json()
+        rates = {cur: 1 / rate for cur, rate in data["rates"].items()}
+        rates["EUR"] = 1.0
+        return rates, f"Current ECB rates {data['date']}"
+    except requests.RequestException as e:
+        print(f'API not available ({e}) - fixed currency rates in use*')
+        return dataload, "fixed rates"
+
+# Fix currency rates (no API, no net*)
+FX_TO_EUR = {
+    "EUR": 1.00,
+    "PLN": 0.23,
+    "CHF": 1.07,
+    "GBP": 1.17,
+}
+
+# All invoices in EUR - calculations by currency rate - API:
+fx, fx_source = get_fx_to_eur(FX_TO_EUR)
+df['Amount EUR'] = df['Amount'] * df['Currency'].map(fx)
+df["Invoice Amount EUR"] = df["Invoice Amount"] * df["Currency"].map(fx)
+
+# PRICE MISMATCH CHECK V (% and 200.0 EUR treshhold)
+df['Difference'] = (df['Invoice Amount EUR'] - df['Amount EUR']).round(2)
+df['Difference %'] = (df['Difference'].abs() / df['Amount EUR']).round(2)
 
 on_hold = (df['Order Status'] == "received") & (df['Invoice Status'] == "hold")
 out_of_tolerance = (df['Difference'].abs() > TOLERANCE_ABS) | \
                    (df['Difference %'] > TOLERANCE_PCT)
 to_clarify = df[on_hold & out_of_tolerance]
 
+# One email per requestor (as in Mobi, 28.11.2026)
+requestors = to_clarify.groupby(['Requester Mail', 
+                                 'Requester Name'])
+
 # OUTLOOK VI
 outlook = win32com.client.Dispatch("Outlook.Application") if OUTLOOK_AVAILABLE else None
 
 emails_sent = 0     # number of prepared emails
 
-# MAIN LOOP VII - only POs that need clarification
-for _, row in to_clarify.iterrows():
-    body = f"""Hello {row['Requester Name']},
+# MAIN LOOP VII - one email per requestor (all his/her POs in one table)
+for (email, name), pos in requestors:
+    pos = pos.sort_values('Difference', 
+                          key=abs, 
+                          ascending=False)      # ORDER BY DESC - Love SQL <3
 
-There is an amount difference on PO {row['PO Number']}.
-Order amount: {row['Amount']:.2f} {row['Currency']}
-Invoice amount: {row['Invoice Amount']:.2f} {row['Currency']}
-Difference: {row['Difference']:.2f} {row['Currency']} ({row['Difference %']:.1%})
+    # 1 html row for 1 PO
+    rows_html = ""
+    for _, po in pos.iterrows():
+        rows_html += (
+            f"<tr><td>{po['PO Number']}</td>"
+            f"<td style='text-align:right'>{po['Amount']:,.2f} {po['Currency']}</td>"
+            f"<td style='text-align:right'>{po['Invoice Amount']:,.2f} {po['Currency']}</td>"
+            f"<td style='text-align:right'>{po['Difference']:,.2f} EUR</td>"
+        )
 
-Could you please check and clarify why the difference exceeds the tolerance level?
+    subject = f"Price mismatch - {len(pos)} PO(s) to check"
+    
+    # header with colors - plum (śliwka)
+    body = f"""
+    <p>Hello {name},</p>
+    <p>the invoices for the following PO(s) are on <b>hold</b>, because the invoice
+    amount differs from the PO amount above the tolerance level
+    ({TOLERANCE_ABS} EUR or {TOLERANCE_PCT:.0%}).
+    Could you please check and clarify the differences?</p>
+    <table border="1" cellpadding="5" style="border-collapse:collapse;font-family:Calibri">
+    <tr style="background:#EBD7F0"><th>PO Number</th><th>PO Amount</th>
+    <th>Invoice Amount</th><th>Difference</th><th>Difference %</th></tr>
+    {rows_html}
+    </table>
+    <p>Thank you in advance!</p>
+    <p>Have a great day! :)<br>Invio</p>
+    """
 
-Thank you in advance!
-
-Have a great day! :)
-Invio
-"""
+    # DRY RUN - Test email creation
     if outlook and (not DRY_RUN or emails_sent < MAX_PREVIEW):
         mail_item = outlook.CreateItem(0)
-        mail_item.To = row['Requester Mail']
-        mail_item.Subject = f"Price mismatch to check {row['PO Number']}"
-        mail_item.Body = body
+        mail_item.To = email
+        mail_item.Subject = subject
+        mail_item.HTMLBody = body       # HTMLBody
         if DRY_RUN:
-            mail_item.Display()     # test mode - preview only - not sending!
+            mail_item.Display()     # test mode - not send!
         else:
             mail_item.Send()
         emails_sent += 1
-        print(f"Email created for {row['Requester Mail']} (PO {row['PO Number']})")
+        print(f"Email created for {email} ({len(pos)} PO)")
     else:
-        print(f"[dry run] {row['Requester Mail']} (PO {row['PO Number']})")
+        print(f"[dry run] {email}: {len(pos)} PO")
+
+# summary
+print(f"Requestors to contact: {requestors.ngroups}, PO to clarify: {len(to_clarify)}")
 
 
 # STATISTICS VIII
@@ -124,7 +189,7 @@ invoice_below_po = int((to_clarify['Difference'] < 0).sum())
 # size of the difference (% of PO amount)
 diff_size = pd.cut(to_clarify['Difference %'],
                    bins=[0, 0.05, 0.10, 0.25, float('inf')],
-                   labels=["up to 5% (above 20 abs)", "5-10%", "10-25%", "over 25%"])
+                   labels=["up to 5% above 200.0 EUR", "5-10%", "10-25%", "over 25%"])
 diff_size_counts = diff_size.value_counts().sort_index()
 
 # net difference to clarify per currency
@@ -239,13 +304,18 @@ section_title(y, "Requestors with max mismatches")
 y -= 10
 for rank, (name, count) in enumerate(requestors_with_max_mismatches.items(), start=1):
     y -= 19
-    draw_bar(y, f"{rank}. {name}", count, divide_z(int(count), po_to_clarify) * 100)
+    draw_bar(y, 
+             f"{rank}. {name}", 
+             count, 
+             divide_z(int(count), po_to_clarify) * 100)
 
 # footer
 c.setFont(FONT, 8)
 c.setFillColor(GREY)
-c.drawString(50, 30, f"Rule: PO 'received', invoice 'hold', difference above {TOLERANCE_ABS} "
-                     f"or {TOLERANCE_PCT:.0%} of the PO amount. | Invio by Kamila Dudzińska")
+c.drawString(50, 
+             30, 
+             f"Rule: PO 'received', invoice 'hold', difference above {TOLERANCE_ABS:.1f} "
+             f"or {TOLERANCE_PCT:.0%} of the PO amount. | Invio by Kamila Dudzińska")
 c.save()
 
 print(f"PDF report saved: {PDF_FILE}")
@@ -259,7 +329,8 @@ if outlook:
 
 here is today's price mismatch report.
 Invio found {po_to_clarify} received PO(s) with an invoice on hold and a price
-difference above tolerance, and asked the requestors to clarify them.
+difference above tolerance, and asked {requestors.ngroups} requestor(s) to clarify them
+(one email per requestor).
 Details are in the attached PDF.
 
 Invio wishes you a great day! :)
