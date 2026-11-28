@@ -136,6 +136,7 @@ for (email, name), pos in requestors:
             f"<td style='text-align:right'>{po['Amount']:,.2f} {po['Currency']}</td>"
             f"<td style='text-align:right'>{po['Invoice Amount']:,.2f} {po['Currency']}</td>"
             f"<td style='text-align:right'>{po['Difference']:,.2f} EUR</td>"
+            f"<td style='text-align:right'>{po['Difference %']:.0%}</td></tr>"
         )
 
     subject = f"Price mismatch - {len(pos)} PO(s) to check"
