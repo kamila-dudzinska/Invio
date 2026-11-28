@@ -1,281 +1,281 @@
-# Invio
+<div style="max-width: 760px;">
 
+# ⚙️ Invio – automation of the Price Mismatch process in the AP department
+<hr style="border:1px solid #D8B4E2;">
 
-⚙️ Program “Invio” — Automation of the Price Mismatch process in the AP department
-
-Author: Kamila Dudzińska
-
+### Author: Kamila Dudzińska
+Project: Invio – automated Price Mismatch follow-ups
 Area: Procurement / Accounts Payable (AP)
 
-Technologies: Python, Pandas, Outlook, Excel
+### Source: procurement_mock_dataset_inv.xlsx
+An Excel file with data from two systems, already consolidated: sheet **Ariba** (2,500 purchase orders) and sheet **Invoices** (2,500 invoices).
+The file is created with my own script `dataset_mock_invio.py`, which mirrors the SAP Ariba logic (PO numbers, statuses, currencies, payment terms).
 
-Modules: pandas, win32com, datetime, reportlab, random
+### 🎯 Goal
+Invio automates the analysis of procurement data and the sending of emails about net amount differences (Price Mismatch) between a Purchase Order (PO) and an invoice in CORA/Ariba.
+The tool removes the need to check hundreds of entries by hand and to send follow-ups to buyers, which saves a significant number of FTEs and speeds up the clarification of discrepancies.
 
-Source: procurement_mock_dataset_inv.xlsx — created with my own script “dataset_mock_invio.py” (sheets: Ariba + Invoices, 2500 records)
+### Result on test data
+2,500 POs from Ariba matched with 2,500 invoices → 223 received POs with an invoice on hold → **172 price mismatches above tolerance** → **20 emails**, one per requestor, prepared automatically.
+Sample report: [output/Statistics.pdf](output/Statistics.pdf)
 
+### Technologies
+- Python 
+- pandas, openpyxl, reportlab, win32com, requests
+- Frankfurter API (ECB currency rates)
+- Excel, Outlook
 
-
-🎯 Project Goal
-
-The Invio program automates the analysis of procurement data and the sending of emails regarding net amount differences (Price Mismatch) between a Purchase Order (PO) and an invoice in the CORA/Ariba system. The tool eliminates the need for manually checking hundreds of entries and sending follow‑ups to buyers, which saves a significant number of FTEs and speeds up the discrepancy resolution process.
-
-
-
-💱 How the program works:
-
+### How the program works
 1. Invio merges the purchase order table (Ariba) with the invoice table by PO number.
-2. It looks for POs with the status “received” in Ariba and the status “hold” in the invoice table.
-3. For these POs it calculates the net amount difference — in value and in % of the PO amount.
-4. If the difference is greater than 20 (in PO currency) or 5% of the PO value, the requestor gets an email with the PO number, both amounts and the difference.
-5. The administrator gets a visual PDF report with statistics.
-6. Safe test mode: DRY_RUN = True opens only 1 email for a preview, nothing is sent.
-7. The PDF report uses the Calibri font (or Arial as a backup), so Polish characters (ł, ń, ś...) are displayed correctly, the same look as in my Mobi project. (extended 29.10.2026)
-8. Test data uses @example.com email addresses (a domain reserved for testing), so no real person can receive an email. (extended 29.10.2026)
 
+2. It looks for POs with the status "received" in Ariba and the status "hold" in the invoice table.
 
+3. All amounts are converted to EUR with current ECB rates from the Frankfurter API. Without internet, fixed rates are used.
 
-📊 Report contains:
+4. For these POs it calculates the net amount difference, in EUR and in % of the PO amount.
 
---> KPI: PO with invoice, received POs with invoice on hold, POs out of tolerance, emails created
+5. If the difference is greater than 200 EUR or 5% of the PO value, the PO goes to the requestor's list. Each requestor gets ONE email with a table of all their POs (PO number, both amounts, difference in EUR and in %).
 
---> Invoice status – all statuses
+6. The administrator gets a visual PDF report with statistics.
 
---> Price mismatch – direction (invoice above / below PO) and size of the difference (%)
+7. Safe test mode: DRY_RUN = True opens only 1 email preview, nothing is sent.
 
---> Net difference to clarify – per currency
+### 🧩 Report contains:
 
---> requestors_with_max_mismatches – top 5 requestors with the highest number of price mismatches
+* KPI: POs with invoice, received POs with invoice on hold, POs out of tolerance, emails created
 
+* Invoice status – all statuses
 
+* Price mismatch – direction (invoice above / below PO) and size of the difference (%)
 
-🚀 Project Advantages:
+* Net difference to clarify – per currency (in EUR)
 
---> addresses a real problem in many operational processes where checking and repetitive sending of reminders/follow‑ups is required
+* requestors_with_max_mismatches – top 5 requestors with the highest number of price mismatches
 
---> reduces issues with explaining price mismatch (net amount differences) and helps decrease invoice overdue cases, minimizing the risk of supplier issues or reputational damage
+### Project advantages
+* Addresses a real problem in many operational processes where checking and repetitive sending of reminders/follow-ups is required.
 
---> the program administrator receives statistics, making it easier to control the Price Mismatch process
+* Reduces issues with explaining price mismatches and helps decrease invoice overdue cases, minimizing the risk of supplier issues or reputational damage.
 
---> the program automates work within the procurement/AP department
+* The program administrator receives statistics, making it easier to control the Price Mismatch process.
 
---> the program is written for a typical corporate environment with a logged‑in Outlook
+* Automates work within the procurement/AP department.
 
---> the program is dedicated to SAP, but can be quickly adapted to other systems — simply analyze the reports generated by any other platform.
+* Designed for a typical corporate environment with a logged-in Outlook.
 
+* Dedicated to SAP Ariba, but easily adaptable to other systems — simply analyze the reports generated by any other platform.
 
+<hr style="border:1px solid #D8B4E2;">
 
+### ✨ What's new (28.11.2026) ?
 
-🗂️ Project Structure
+* One email per requestor: all POs to clarify in one HTML table (172 emails → 20), the same as in my Mobi project.
 
---> invio_g.py — main program automating analysis and email sending
+* Live currency rates from the Frankfurter API (ECB), with fallback to fixed rates when offline.
 
---> dataset_mock_invio.py — test data generator
+* Absolute tolerance in EUR: a difference above 200 EUR (or 5% of the PO value) needs clarification, whatever the PO currency.
 
---> procurement_mock_functions_g.py — module supporting data logic
+### ✨ What's new (29.10.2026) ?
 
+* The PDF report uses the Calibri font (Arial as a backup), so Polish characters (ł, ń, ś...) are displayed correctly, the same look as in my Mobi project.
 
-📦 How to run?
+* Test data uses @example.com email addresses (a domain reserved for testing), so no real person can receive an email.
 
-```python -m venv .venv
+### Project structure
+* `invio_g.py` — main program: analysis, emails and PDF report
+* `dataset_mock_invio.py` — test data generator (creates the Excel file)
+* `procurement_mock_functions_g.py` — module with functions for the generator
+* `output/Statistics.pdf` — sample report
+
+### Installation & Launch
+Requirements
+Python 3.10+
+
+Installed Outlook (for email sending).
+
+### Installation
+```bash
+python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
 python dataset_mock_invio.py
 python invio_g.py
 ```
 
-Sample code fragments and screenshots of emails and reports.
-
-
-Charts with purchase orders:
-
+Table with purchase orders (Ariba):
 ![zamowienia](images/po_invio.png)
 
-
-Chart with invioices:
-
+Table with invoices:
 ![faktury](images/invoices_invio.png)
 
-
-Code - function for generate invoice number:
-
+Code snippet: function generating the invoice number
 ![functions](images/invio_1.png)
 
-
-Code - Data Load & Clean & Merge:
+Code snippet: Data Load & Merge & Clean
 ![main](images/invio_main.png)
 
-
-Code - Invio main:
+Code snippet: Statistics
 ![main_stat](images/main_stat.png)
 
-
-
-Email to buyer:
-
+Email to buyer – all POs in one email, in a table:
 ![buyer email](images/email_buyer.png)
-
-
 
 Email to administrator:
-
-![admin email](admin_email.png)
-
-<hr style="border:3px solid #AEC6CF;">
-
-###  Contact:  
-
-
-[![Kamila Dudzińska](https://img.shields.io/badge/Kamila%20Dudzińska-ff69b4?style=for-the-badge)](mailto:kamila.dudzinska@onet.pl)
-[![Email](https://img.shields.io/badge/Email-555555?style=for-the-badge)](mailto:kamila.dudzinska@onet.pl)
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge)](https://www.linkedin.com/flagship-web/in/kamila-dudzi%C5%84ska-856bb31b8/)
-
-
-
-
-
-------------------------------------POLISH VERSION-------------------------------------------------------------
-
-
-⚙️ Program „Invio” — Automatyzacja procesu Price Mismatch w dziale AP
-
-Autor: Kamila Dudzińska
-
-Obszar: Procurement / Accounts Payable (AP)
-
-Technologie: Python, Pandas, Outlook, Excel
-
-Moduły: pandas, win32com, datetime, reportlab, random# Invio
-
-Źródło: procurement_mock_dataset_inv.xlsx - stworzony na podstawie własnego skryptu "dataset_mock_invio.py"
-
-
-📁 Jak uruchomić?
-
-Sklonuj repozytorium.
-Zainstaluj moduły pip install -r requirements.txt
-Uruchom skrypt: najpierw python dataset_mock_invio_g.py i potem python invio_g.py
-
-
-🎯 Cel projektu
-
-Program Invio automatyzuje analizę danych zakupowych oraz wysyłkę maili dotyczących różnic kwot netto (Price Mismatch) pomiędzy zamówieniem (PO) a fakturą w systemie CORA/Ariba.
-Narzędzie eliminuje konieczność ręcznego sprawdzania setek pozycji i wysyłania follow‑upów do kupców, co pozwala zaoszczędzić znaczną liczbę FTE oraz przyspiesza proces wyjaśniania niezgodności.
-
-
-
-
-💱 Jak działa program: 
-
-Program analizuje tabelę zamówień oraz tabelę faktur, porównując statusy i wartości netto.
-1. Program iteruje wiersz po wierszu w tabeli za zamówieniami i porównuje dane z raportem z tabeli z fakturami. 
-2. Jeśli znajdzie zamówienie (PO) ze statusem "received" ("otrzymane") w raporcie "Ariba" oraz ze statusem"hold" w tabeli "Faktury" to sprawdzi dodatkowo kwoty netto.
-3. Jeżeli różnica kwot netto będzie większa niż 20 EUR lub 5% wartości zamówienia to program wyśle maila do kupca z prośbą o wyjaśnienie różnic. 
-4. Po wykonaniu zadania program poinformuje administratora, ile maili zostało wysłanych - w przypadku aktywnej konsoli IDE oraz dodatkowo wyśle raport ze statystykami w formacie pdf na maila administratora. 
-5. Raport PDF korzysta z czcionki Calibri (zapasowo Arial), dzięki czemu polskie znaki (ł, ń, ś...) wyświetlają się poprawnie, tak samo jak w projekcie Mobi. (extended 29.10.2026)
-6. Dane testowe mają adresy @example.com (domena zarezerwowana do testów), więc żaden mail nie trafi do prawdziwej osoby. (extended 29.10.2026)
-   
-
-
-
-🚀 Zalety projektu:
-
---> odpowiada na realny problem w wielu procesach operacyjnych, gdzie wymagane jest sprawdzanie i repetetywne wysyłanie przypominajek/follow-upów
-
---> zmniejsza problem z wyjaśnianiem price missmatch (różnic cenowych) i przyczynia się do redukcji zaległych faktur (invoice overdue) i zminimalizować ryzyko kłopotów z dostawcami, czy utraty wizerunku
-
---> administrator programu otrzymuje statystyki, dzięki czemu łatwiej kontrolować proces Price Missmatch
-
---> program automatyzuje pracę w obrębie działu zakupów/AP
-
---> program napisany pod typowe środowisko korporacyjne z zalogowanym "Outlookiem"
-
---> program dedykowany SAP, ale można go szybko dopasować do innych systemów - wystarczy przeanalizować raporty generowane przez dowolny inny program.
-
-
-
-
-
-🗂️ Struktura projektu:
-
--->invio_g.py — główny program automatyzujący analizę i wysyłkę maili
-
--->dataset_mock_invio.py — generator danych do testów
-
--->procurement_mock_functions.py — moduł wspierający logikę danych
-
-
-⚙️ Instalacja i uruchomienie:
-
-🔧 Wymagania
-
-Python 3.10+
-
-Zainstalowany Outlook (dla wysyłki maili) oraz opcjonalnie Excel do odczytu csv
-
-Biblioteki: pandas, reportlab, win32com
-
-
-📦 Instalacja
-
-W katalogu projektu uruchom:
-
-pip install pandas reportlab pywin32
-
-
-Przykładowe fragmenty kodu oraz screen z maila i raportów.
-
-
-Tabela z zamówieniami:
-
-![zamowienia](images/po_invio.png)
-
-
-Tabela z fakturami:
-
-![faktury](images/invoices_invio.png)
-
-
-
-Kod - funkcja generująca numer faktury:
-
-![functions](images/invio_1.png)
-
-
-Kod - ładowanie, scalanie i czyszczenie danych:
-![main](images/invio_main.png)
-
-
-Code - Invio main:
-![main_stat](images/main_stat.png)
-
-
-
-Mail do kupca (buyera/requestora):
-
-![buyer email](images/email_buyer.png)
-
-
-
-Mail do administratora
-
 ![admin email](images/admin_email.png)
 
-
+Report - visual metrics:
+![report](images/report_invio.png)
 
 <hr style="border:3px solid #AEC6CF;">
 
-###  Kontakt:
+### Contact:
+[![Kamila Dudzińska](https://img.shields.io/badge/Kamila%20Dudzińska-ff69b4?style=for-the-badge)](mailto:kamila.dudzinska@onet.pl)
+[![Email](https://img.shields.io/badge/Email-555555?style=for-the-badge)](mailto:kamila.dudzinska@onet.pl)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge)](https://www.linkedin.com/in/kamila-dudzi%C5%84ska-856bb31b8/)
 
+<br></br>
+
+------------------------------------------------ POLISH VERSION -----------------------------------------------------
+
+# ⚙️ Invio – automatyzacja procesu Price Mismatch w dziale AP
+
+<hr style="border:1px solid #D8B4E2;">
+
+### Autor: Kamila Dudzińska
+Projekt: Invio – automatyczne follow-upy w sprawie różnic cenowych
+Obszar: Procurement / Accounts Payable (AP)
+
+### Źródło: procurement_mock_dataset_inv.xlsx
+Plik Excel z danymi z dwóch systemów, już skonsolidowanymi: arkusz **Ariba** (2 500 zamówień) i arkusz **Invoices** (2 500 faktur).
+Plik tworzy mój własny skrypt `dataset_mock_invio.py`, który odzwierciedla logikę SAP Ariba (numery PO, statusy, waluty, terminy płatności).
+
+### 🎯 Cel
+Program Invio automatyzuje analizę danych zakupowych oraz wysyłkę maili dotyczących różnic kwot netto (Price Mismatch) pomiędzy zamówieniem (PO) a fakturą w systemie CORA/Ariba.
+Narzędzie eliminuje konieczność ręcznego sprawdzania setek pozycji i wysyłania follow-upów do kupców, co pozwala zaoszczędzić znaczną liczbę FTE oraz przyspiesza wyjaśnianie niezgodności.
+
+### Wynik na danych testowych
+2 500 zamówień z Ariby połączonych z 2 500 fakturami → 223 przyjęte PO z fakturą wstrzymaną (hold) → **172 różnice cenowe powyżej tolerancji** → **20 maili**, po jednym na requestora, przygotowanych automatycznie.
+Przykładowy raport: [output/Statistics.pdf](output/Statistics.pdf)
+
+### Technologie
+- Python 
+- pandas, openpyxl, reportlab, win32com, requests
+- API Frankfurter (kursy walut EBC)
+- Excel, Outlook
+
+### 🧩 Jak działa program
+
+1. Invio łączy tabelę zamówień (Ariba) z tabelą faktur po numerze PO.
+
+2. Szuka zamówień ze statusem „received” (przyjęte) w Aribie oraz ze statusem „hold” (wstrzymana) w tabeli faktur.
+
+3. Wszystkie kwoty przelicza na EUR po aktualnych kursach EBC z API Frankfurter. Bez internetu używa kursów stałych.
+
+4. Dla tych PO liczy różnicę kwot netto: w EUR i jako % kwoty zamówienia.
+
+5. Jeżeli różnica jest większa niż 200 EUR lub 5% wartości zamówienia, PO trafia na listę requestora. Każdy requestor dostaje JEDEN mail z tabelką wszystkich swoich PO (numer PO, obie kwoty, różnica w EUR i w %).
+
+6. Administrator dostaje raport PDF ze statystykami.
+
+7. Bezpieczny tryb testowy: DRY_RUN = True otwiera tylko 1 podgląd maila, nic nie zostaje wysłane.
+
+### Raport zawiera:
+
+* KPI: PO z fakturą, przyjęte PO z fakturą wstrzymaną, PO poza tolerancją, utworzone maile
+
+* Status faktur – wszystkie statusy
+
+* Price mismatch – kierunek (faktura powyżej / poniżej PO) i wielkość różnicy (%)
+
+* Różnica netto do wyjaśnienia – w podziale na waluty (w EUR)
+
+* requestors_with_max_mismatches – 5 requestorów z największą liczbą różnic cenowych
+
+### Zalety projektu:
+
+* Odpowiada na realny problem w wielu procesach operacyjnych, gdzie trzeba ciągle sprawdzać pozycje i wysyłać przypominajki/follow-upy.
+
+* Zmniejsza problem z wyjaśnianiem price mismatch (różnic cenowych) i pomaga ograniczyć zaległe faktury (invoice overdue), a co za tym idzie – ryzyko kłopotów z dostawcami i utraty wizerunku.
+
+* Administrator dostaje statystyki, dzięki czemu łatwiej kontroluje proces Price Mismatch.
+
+* Automatyzuje pracę w dziale zakupów/AP.
+
+* Napisany pod typowe środowisko korporacyjne z zalogowanym Outlookiem.
+
+* Dedykowany SAP Ariba, ale łatwo go dopasować do innych systemów – wystarczy przeanalizować raporty z dowolnej innej platformy.
+
+<hr style="border:1px solid #D8B4E2;">
+
+### ✨ Nowości (28.11.2026)
+
+* Jeden mail na requestora: wszystkie PO do wyjaśnienia w jednej tabelce HTML (172 maile → 20), tak samo jak w projekcie Mobi.
+
+* Aktualne kursy walut z API Frankfurter (EBC), a bez internetu kursy stałe.
+
+* Granica absolutna w EUR: różnica powyżej 200 EUR (lub 5% wartości PO) wymaga wyjaśnienia, niezależnie od waluty zamówienia.
+
+### ✨ Nowości (29.10.2026)
+
+* Raport PDF korzysta z czcionki Calibri (zapasowo Arial), dzięki czemu polskie znaki (ł, ń, ś...) wyświetlają się poprawnie, tak samo jak w projekcie Mobi.
+
+* Dane testowe mają adresy @example.com (domena zarezerwowana do testów), więc żaden mail nie trafi do prawdziwej osoby.
+
+### Struktura projektu
+* `invio_g.py` — główny program: analiza, maile i raport PDF
+* `dataset_mock_invio.py` — generator danych testowych (tworzy plik Excel)
+* `procurement_mock_functions_g.py` — moduł z funkcjami dla generatora
+* `output/Statistics.pdf` — przykładowy raport
+
+### Instalacja i uruchomienie
+
+#### Wymagania
+- Python 3.10+
+- Zainstalowany Outlook (dla wysyłki maili)
+
+#### Instalacja
+W katalogu projektu uruchom:
+```
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+python dataset_mock_invio.py
+python invio_g.py
+```
+
+#### Tabela z zamówieniami (Ariba):
+![zamowienia](images/po_invio.png)
+
+#### Tabela z fakturami:
+![faktury](images/invoices_invio.png)
+
+#### Fragment kodu: funkcja generująca numer faktury
+![functions](images/invio_1.png)
+
+#### Fragment kodu: ładowanie, łączenie i czyszczenie danych
+![main](images/invio_main.png)
+
+#### Fragment kodu: statystyki
+![main_stat](images/main_stat.png)
+
+#### Mail do kupca (requestora) – wszystkie PO w jednym mailu, w tabelce:
+![buyer email](images/email_buyer.png)
+
+#### Mail do administratora:
+![admin email](images/admin_email.png)
+
+#### Raport - wizualizacja:
+![report](images/report_invio.png)
+
+<hr style="border:3px solid #AEC6CF;">
+
+### Kontakt:
 
 [![Kamila Dudzińska](https://img.shields.io/badge/Kamila%20Dudzińska-ff69b4?style=for-the-badge)](mailto:kamila.dudzinska@onet.pl)
 [![Email](https://img.shields.io/badge/Email-555555?style=for-the-badge)](mailto:kamila.dudzinska@onet.pl)
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge)](https://www.linkedin.com/flagship-web/in/kamila-dudzi%C5%84ska-856bb31b8/)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge)](https://www.linkedin.com/in/kamila-dudzi%C5%84ska-856bb31b8/)
 
-
-
-
-
-
+</div>
 
 
 
